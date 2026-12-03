@@ -110,5 +110,6 @@ For testing in a console: `lab.story.enter(0..5)` jumps to a level, `lab.telepor
 
 The full list for the block is in `LICENCE-NOTES-oil-paint.md`.
 
-The game's own code (`src/journey/`), the soundtrack and the character sheet belong to the film's author. No licence
-has been chosen for them yet.
+The game's own code (`src/journey/`) is under the [PolyForm Noncommercial License 1.0.0](LICENSE): free to use, change
+and share for noncommercial purposes only. The soundtrack and the character sheet belong to the film's author and are
+not licensed: all rights reserved.
