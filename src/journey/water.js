@@ -60,6 +60,18 @@ void makeDab(inout Dab d) {
     c = mix(c, vec3(0.89, 0.95, 0.79), foam * 0.75);
     P.y += 0.09 * foam;
   }
+  // Scattered sun on the wave crests and the broken reflection of the rider.
+  float lightPath = max(0.0, dot(qv, normalize(uSunDir.xz)));
+  float sheen = pow(lightPath, 36.) * smoothstep(.52,.96,q.z+.15*sin(swell));
+  c += vec3(.55,.38,.16) * sheen * (1.-uAir.y);
+  vec2 rider = P.xz-uFocus.xz;
+  if (abs(uFocus.y-uSea)<2.1 && dist<9.) {
+    vec2 viewDir = normalize(cameraPosition.xz-uFocus.xz+1e-4);
+    float alongView = dot(rider,viewDir);
+    float spread = length(rider-viewDir*alongView);
+    float ink = (1.-smoothstep(.12, .48+q.x*.42,spread)) * smoothstep(-.4,.15,alongView) * (1.-smoothstep(.5,4.,alongView));
+    c = mix(c,vec3(.09,.105,.18),ink*(.38+.38*r.z));
+  }
   c *= 0.82 + 0.36 * q.x;
   d.dir = along;
   d.pos = P;

@@ -8,6 +8,10 @@ and drift the way it lies.
 It runs in the browser (three.js, WebGL2). Everything in the picture is a stroke of paint pinned to the world,
 drawn with Patch's [oil paint block](https://patch.gg/blendi/oil-paint), restyled toward tempera on card.
 
+## Journey and Dream
+
+Click the title to play Journey, or select Dream for an automatic tour of all six paintings. Dream is about five minutes long, loops back to the sea and leaves your Journey bookmark intact. Drag to look around. Press P or Escape, or tap the top left, for the painting menu. Switch the mode and choose a chapter to start it from the beginning. Performance reduces resolution and skips grain and volumetric light.
+
 ## Play
 
 ```bash
@@ -29,8 +33,9 @@ Then open `http://localhost:5410`. Use Chrome or Edge with a real graphics card.
 | The mouse, on the salamander in the air | it flies toward it: to the sides to turn, up to climb, down to dive |
 | A D, on the salamander in the air | turn (it also flies where you look) |
 | V | try the next finish (plain, card, tempera, pastel, watercolour, haze, brushed) |
-| W A S D | swim, walk (a brisk walk); on the salamander W is faster, S slower |
-| Shift | run (also with a click); only a long run tires him |
+| W A S D | swim or jog; on the salamander W is faster, S slower |
+| Shift | sprint or swim faster, including with a click |
+| Alt or Caps Lock | hold Alt or toggle Caps Lock for a slower walk |
 | Space | jump |
 | Mouse wheel | step the eye back or in |
 | F (or Enter), or the corners at the top right | full screen |
@@ -58,6 +63,7 @@ Add these after the address, for example `http://localhost:5410/?at=garden&fps`.
 | Option | What it does |
 |---|---|
 | `at=sea` `day` `sunset` `garden` `flight` `offering` (or `1`..`6`) | start at that level, without the title |
+| `dream` | take the automatic tour, optionally starting with `at` |
 | `fps` | show frames a second (same as F2) |
 | `quality=low` | fewer strokes, for slower machines |
 | `ratio=1` | hold the render resolution (otherwise it is lowered if frames run long) |
@@ -72,7 +78,9 @@ Add these after the address, for example `http://localhost:5410/?at=garden&fps`.
 npm run build
 ```
 
-The game is then in `dist/`, with every path relative, so it can be served from any folder.
+For a single offline file, run `npm run offline` after installing the dependencies. Open `dist/Kelione-Dream.html` in a WebGL2 browser. This includes the original soundtrack and licence notices. Use the normal build for publishing.
+
+The web game is in `dist/`, with every path relative, so it can be served from any folder.
 
 To put it on GitHub Pages: in the repository's Settings → Pages, set **Source** to **GitHub Actions**. The workflow in
 `.github/workflows/pages.yml` then builds and publishes it on every push to `main`.
@@ -91,6 +99,8 @@ moves, with `Failed to resolve module specifier "three"` in the browser's consol
 | `public/figure/` | the figure and his animation clips |
 | `public/audio/journey.m4a` | the soundtrack, taken from the film |
 | `ciurionlis_character_sheet.png` | the character sheet the figure was painted to |
+
+To check motion, open `?capture&at=flight&debug` and run the contents of `scripts/check-motion.js` in the browser console after loading. The check advances simulated time without rendering each frame. It changes chapters and may update the local bookmark.
 
 For testing in a console: `lab.story.enter(0..5)` jumps to a level, `lab.teleport(x, z, faceX, faceZ)` moves him,
 `lab.step(1/30, n)` advances n frames, `lab.view(eye, target)` holds the camera.

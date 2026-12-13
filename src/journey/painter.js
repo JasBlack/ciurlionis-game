@@ -107,6 +107,16 @@ void main() {
     if (y > 1.42 && vs > 0.006 && abs(ax - vs) < 0.0024) c *= 0.8;
     if (y <= 1.18 && y > 0.93 && abs(vBind.x - 0.01 - (1.18 - y) * 0.1) < 0.003) c *= 0.64;
   }
+  if (uFront > 0.5) {
+    float seam = abs(vBind.x) + .008*sin(vBind.y*23.);
+    c *= .86+.08*sin(vBind.y*52.0 + m*4. + seam*22.);
+    if (vBind.z > .05 && vBind.y > .99 && vBind.y < 1.36) {
+      float stud = length(vec2(vBind.x-.009, mod(vBind.y+.02,.115)-.0575));
+      c = mix(c,vec3(.8,.62,.34),1.-smoothstep(.006,.010,stud));
+    }
+  }
+  float rim = pow(1.0-abs(dot(normalize(cameraPosition-vWorld),Nn)),3.);
+  c += vec3(.24,.176,.09)*rim*max(dot(Nn,uSunDir)+.25,0.);
   c += uBounce * max(-Nn.y, 0.0) * (1.0 - lit);
   c *= 0.93 + 0.14 * m;
   if (!gl_FrontFacing) c *= 0.7;
@@ -159,8 +169,8 @@ function paint(shared, [L, M, S], { grain = 2.2, sleeve = null, scalp = null, fr
 
 // light, half-tone, shade: taken from the character sheet
 export const CLOTHES = {
-  JACKET: [[0.47, 0.49, 0.56], [0.34, 0.36, 0.43], [0.22, 0.23, 0.31]],
-  TROUSERS: [[0.45, 0.47, 0.54], [0.32, 0.34, 0.41], [0.2, 0.21, 0.29]],
+  JACKET: [[0.34, 0.39, 0.48], [0.19, 0.22, 0.33], [0.09, 0.104, 0.18]],
+  TROUSERS: [[0.32, 0.36, 0.46], [0.16, 0.19, 0.29], [0.078, 0.09, 0.15]],
   SKIN: [[1.0, 0.84, 0.68], [0.93, 0.68, 0.53], [0.66, 0.44, 0.42]],
   SHOES: [[0.2, 0.2, 0.25], [0.1, 0.1, 0.14], [0.04, 0.04, 0.07]],
   HAIR: [[0.37, 0.26, 0.17], [0.25, 0.17, 0.12], [0.15, 0.1, 0.085]],

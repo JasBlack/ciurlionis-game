@@ -1,3 +1,4 @@
+import { dreamRoute } from './dream.js';
 // The journey as a game: six paintings, each a level of its own. In each, three pearls of light are to be found;
 // when he has them a ring of light opens, and the ring is the way into the next. He swims ashore under Rex and
 // climbs the striped hills; walks through the willows and the round wood to the ram's ledge; follows the violet
@@ -87,6 +88,7 @@ export function createStory(ctx) {
   const dandelion = { blow: 0, going: false };
   const finale = { on: false, t: 0, base: 0, swum: 0, told: false };
   const morph = { on: false, t: 0, at: V(58, 0, -350) }; // at the pond: the child becomes the salamander
+  let dream = false, route = null;
   let guide = 0, echoAge = 1;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let audio = null, bells = null;
@@ -128,7 +130,7 @@ export function createStory(ctx) {
     level = n;
     guide = 0; goalNow = null; echoAge = 1;
     T.echo.show(0); T.motes.show(0);
-    if (started) hud.chapter(n);
+    if (started && !dream) hud.chapter(n);
     const L = LEVELS[n];
     ctx.scripted = null; ctx.zone = null; ctx.flood = false;
     ctx.hold.want = 0; ctx.reach.want = 0;
@@ -140,6 +142,7 @@ export function createStory(ctx) {
     T.smoke.show(n >= 4 ? 1 : 0);
     T.stairLight.show(n >= 4 ? 1 : 0);
     T.salamander.show(n >= 4 ? 1 : 0);
+    T.salamander.trail(ctx.time, false);
     T.kid.show(n === 3 ? 1 : 0);
     T.kidArm.show(n === 3 ? 1 : 0);
     T.kingHalo.show(0);
@@ -169,13 +172,18 @@ export function createStory(ctx) {
       portal = { centre: V(r[0], r[1] + 2.35 * r[4], r[2]), reach: r[4] };
     } else portal = null;
     T.portal.show(0);
+    route = dream ? dreamRoute(n, L.start, portal?.centre, K) : null;
+    if (dream) T.pearls.forEach(p => p.show(0));
     follow.want = L.flight ? 10.5 : 6.4;
     let x, z;
     if (L.flight) {
+      ctx.place(62, P.canalZ, Math.PI / 2);
+      ctx.climb = 0;
+      ctx.hold.weight = ctx.reach.weight = 0;
       Object.assign(fl, { yaw: Math.PI / 2, pitch: 0, speed: 0, air: false, t: 0, turn: 0, climb: 0, bank: 0 });
       fl.pos.set(62, 0.12, P.canalZ);
       follow.yaw = fl.yaw; follow.pitch = 0.3; follow.pivot.set(0, 0, 0);
-      ctx.scripted = { root: V(), yaw: fl.yaw, pitch: 0, roll: 0, hide: false, ride: true };
+      ctx.scripted = { root: V(), hip: V(), yaw: fl.yaw, pitch: 0, roll: 0, hide: false, ride: true };
       x = fl.pos.x; z = fl.pos.z;
       fly(0, { move: { x: 0, y: 0 } });
     } else {
@@ -186,7 +194,7 @@ export function createStory(ctx) {
     }
     lastGood.set(x, 0, z);
     ctx.mood.update(0, ctx.zoneAt(x, z), 0);
-    if (started) { hud.caption(L.title, L.sub, 11); hud.pearls(0, total); }
+    if (started && !dream) { hud.caption(L.title, L.sub, 11); hud.pearls(0, total); }
   }
   const next = () => { const to = level + 1; transit(() => enter(to)); };
 
@@ -239,8 +247,17 @@ export function createStory(ctx) {
     fl.t += dt;
     const boost = inp.move.y > 0.3 ? 1.5 : inp.move.y < -0.3 ? 0.55 : 1;
     const yaw0 = fl.yaw, pitch0 = fl.pitch, steer = P.canalZ + 3.4 * clamp(inp.move.x, -1, 1);
-    if (!fl.air) {
-      fl.speed = damp(fl.speed, 9 * boost, 1.5, dt);
+    if (route) {
+      const {pos, dir, speed} = route;
+      fl.pos.copy(pos);
+      fl.air = pos.x > P.gate.x + 5;
+      if (fl.air) fl.pos.y = Math.max(fl.pos.y, groundAt(pos.x, pos.z)+2);
+      fl.yaw = Math.atan2(dir.x, dir.z);
+      fl.pitch = Math.asin(clamp(dir.y, -1, 1));
+      fl.speed = speed;
+      if (!fl.air) fl.t = 0;
+    } else if (!fl.air) {
+      fl.speed = damp(fl.speed, 13 * boost, 1.5, dt);
       fl.pos.x += fl.speed * dt;
       fl.pos.z = damp(fl.pos.z, steer, 2, dt);
       fl.pos.y = sea() + 0.1;
@@ -249,14 +266,14 @@ export function createStory(ctx) {
         hud.caption('', 'It flies toward the mouse: to the sides to turn, up to climb, down to dive · W faster · S slower', 9);
       }
     } else {
-      fl.speed = damp(fl.speed, 17 * boost, 1.2, dt);
+      fl.speed = damp(fl.speed, clamp(19 * boost - 8 * Math.sin(fl.pitch) - 2 * Math.abs(fl.bank), 9, 34), 1.35, dt);
       // (it goes where he looks; A and D turn the look, for those without a mouse)
       follow.yaw -= clamp(inp.move.x, -1, 1) * 1.1 * dt;
       fl.yaw += wrap(follow.yaw - fl.yaw) * Math.min(1, 1.9 * dt);
       // it climbs toward the mouse when the mouse is above the middle of the picture and stoops when it is below
       // (without a mouse, a finger dragged up or down does as much); at first it rises by itself
       const c = inp.cursor, aim = c?.inside ? Math.sign(c.y) * Math.max(0, Math.abs(c.y) - 0.08) / 0.92 : clamp(ctx.climb ?? 0, -1, 1);
-      const want = clamp(-aim * 0.85 + (fl.t < 3.5 ? 0.4 : 0), -0.7, 0.75);
+      const want = clamp(-aim * 0.85 + (0.39 * (1 - THREE.MathUtils.smoothstep(fl.t, 1.2, 2.9))), -0.7, 0.75);
       fl.pitch = damp(fl.pitch, want, 2.2, dt);
       const cp = Math.cos(fl.pitch);
       fl.pos.x += Math.sin(fl.yaw) * cp * fl.speed * dt;
@@ -264,7 +281,10 @@ export function createStory(ctx) {
       fl.pos.y += Math.sin(fl.pitch) * fl.speed * dt;
       const floor = groundAt(fl.pos.x, fl.pos.z) + 1.2;
       if (fl.pos.y < floor) { fl.pos.y = floor; fl.pitch = Math.max(fl.pitch, 0); }
-      fl.pos.y = Math.min(fl.pos.y, 235);
+      if (fl.pos.y >= 235) { fl.pos.y = 235; fl.pitch = Math.min(fl.pitch, 0); }
+      // Ease back into the painting before reaching its edge.
+      const edge = THREE.MathUtils.smoothstep(Math.max(Math.abs(fl.pos.x), Math.abs(fl.pos.z)), 451, 485);
+      if (edge) follow.yaw += wrap(Math.atan2(-fl.pos.x, -fl.pos.z) - follow.yaw) * (1 - Math.exp(-3 * edge * dt));
       fl.pos.x = clamp(fl.pos.x, -495, 495); fl.pos.z = clamp(fl.pos.z, -495, 495);
     }
     // how it is turning: it lies along the curve it flies, arches as it climbs or stoops, and banks into the turn
@@ -278,12 +298,15 @@ export function createStory(ctx) {
     const heave = fl.air ? 0.35 * Math.sin(ctx.time * 1.7) : 0.06 * Math.sin(ctx.time * 3.4);
     const m = M4(fl.pos.x, fl.pos.y + heave, fl.pos.z, fl.yaw, SAL, -fl.pitch * 0.9, fl.bank);
     T.salamander.setMatrix(m, SAL);
+    T.salamander.trail(ctx.time, !reduced.matches && fl.speed > 5);
+    ctx.zone = 6 + THREE.MathUtils.smoothstep(fl.pos.y, 23, 80);
     // he sits astride its shoulders, and goes as it goes
     T.salamander.seat(ctx.time, tmp).applyMatrix4(m);
     up.set(0, 1, 0).transformDirection(m);
-    ctx.scripted.root.copy(tmp).addScaledVector(up, -0.9);
+    ctx.scripted.hip.copy(tmp).addScaledVector(up, 0.155);
+    ctx.scripted.root.copy(ctx.scripted.hip).addScaledVector(up, -0.98);
     ctx.scripted.yaw = fl.yaw;
-    ctx.scripted.pitch = -fl.pitch * 0.9 + 0.1;
+    ctx.scripted.pitch = -fl.pitch * 0.9 + 0.12 + 0.07 * airK;
     ctx.scripted.roll = fl.bank;
   }
 
@@ -298,6 +321,20 @@ export function createStory(ctx) {
   const armMatrix = new THREE.Matrix4(), shoulder = V();
 
   const story = {
+    get dream() { return dream; },
+    get route() { return route; },
+    get flight() { return level === 4 ? fl : null; },
+    beforePose(dt, inp) {
+      if (route) {
+        route.step(phase === 'play' && !frozen && !finale.on ? dt : 0);
+        const dir = route.dir;
+        const yaw = Math.atan2(dir.x,dir.z);
+        if (!inp.orbit) follow.yaw += wrap(yaw - follow.yaw) * (1-Math.exp(-1.9*dt));
+        inp.move.x = inp.move.y = 0;
+        inp.jump = false;
+      }
+      if (level === 4 && ctx.scripted?.ride) fly(phase === 'play' ? dt : 0, inp);
+    },
     get frozen() { return frozen || phase === 'transit'; },
     /** True while the title is up and a click is waited for. */
     get waiting() { return !started; },
@@ -306,7 +343,9 @@ export function createStory(ctx) {
     call() {
       if (started && !this.frozen && goalNow) guide = 9;
     },
-    visit(n) {
+    visit(n, tour = false) {
+      dream = tour;
+      document.body.classList.toggle('dream', dream);
       ctx.eye = null;
       after = null; hud.wash = washGoal = 0;
       started = true; frozen = false; phase = 'play';
@@ -444,8 +483,7 @@ export function createStory(ctx) {
         const most = shoulder.distanceTo(tmp2) * 1.12, far = shoulder.distanceTo(kid.hand);
         if (far > most) kid.hand.sub(shoulder).multiplyScalar(most / far).add(shoulder);
         T.kidArm.setMatrix(link(shoulder, kid.hand, KID, armMatrix), KID);
-      } else if (level === 4) {
-        if (phase === 'play') fly(dt, inp);
+
       } else if (level === 5) {
         // when he comes up onto the summit the cloud opens, and the angel comes down flying with the rope of pearls;
         // at its end, low before him, hang three pearls of light. When he has taken them she goes, and the sea rises
@@ -475,7 +513,7 @@ export function createStory(ctx) {
             const d = Math.hypot(root.x - angel.gift.x, root.z - angel.gift.z);
             ctx.reach.want = d < 5 ? 1 : 0;
             ctx.reach.target.copy(pearls.find((q, i) => i < total && !q.got)?.pos ?? angel.gift);
-            if (got >= total) {
+            if (got >= total || (dream && angel.here && angel.t >= 1 && route.finished)) {
               angel.given = true;
               hud.caption('Perlai', 'The pearls are yours. The sea is rising.', 9);
               Object.assign(finale, { on: true, t: 0, base: root.y, swum: 0, told: false });
@@ -501,6 +539,16 @@ export function createStory(ctx) {
       const playing = phase === 'play' && started && !frozen;
       const from = level === 4 ? fl.pos : root;
       // the pearls, and the sparks that show where the next lies when he has been long without one
+      if (dream) {
+        goalNow = null;
+        if (phase === 'play' && !frozen && route.finished && level < 5) {
+          if (level === 3) {
+            morph.on = true; morph.t = 0; frozen = true;
+            T.kid.show(1); T.kidArm.show(1);
+          } else next();
+        }
+        return;
+      }
       const near = started ? gather(dt, from, level === 4) : null;
       if (done() && portal && open < 1) { open = Math.min(1, open + dt / 1.8); T.portal.show(open); }
       if (playing && !finale.on) idle += dt;

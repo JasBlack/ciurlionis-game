@@ -21,7 +21,12 @@ export function createFrame(renderer, shared, { samples = 4 } = {}) {
 
   const uniforms = {
     ...shared,
+    uDetail: { value: true },
     tColor: { value: target.texture },
+    tSceneDepth: { value: target.depthTexture },
+    uUnproject: { value: new THREE.Matrix4() },
+    uEye: { value: new THREE.Vector3() },
+    uLantern: { value: new THREE.Vector3() },
     uCanvas: { value: 1 },
     uBorder: { value: 1 },
     uWash: { value: 0 },
@@ -40,6 +45,12 @@ export function createFrame(renderer, shared, { samples = 4 } = {}) {
     fragmentShader: /* glsl */ `
       ${COMMON}
       uniform sampler2D tColor;
+      uniform bool uDetail;
+      uniform sampler2D tSceneDepth;
+      uniform mat4 uUnproject;
+      uniform vec3 uEye;
+      uniform vec3 uLantern;
+      uniform vec4 uAir;
       uniform float uCanvas;
       uniform float uBorder;
       uniform float uWash;
@@ -67,6 +78,44 @@ export function createFrame(renderer, shared, { samples = 4 } = {}) {
       }
       vec3 tc(vec2 uv) { return texture(tColor, uv).rgb; }
       float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+      // Reconstruct a world-space segment from scene depth. Shadowed samples
+      // scatter less sunlight. A denser moving layer wraps the upper mountain.
+      vec3 atmosphere(vec3 pigment, vec2 uv, float jitter) {
+        float depth = texture(tSceneDepth, uv).x;
+        vec4 h = uUnproject * vec4(uv*2.0-1.0, depth*2.0-1.0, 1.0);
+        vec3 delta = h.xyz / max(h.w, 1e-6) - uEye;
+        float dist = max(length(delta), .001);
+        vec3 dir = delta / dist;
+        float path = min(dist, 105.0);
+        float forwardLight = pow(max(0.0,dot(dir,uSunDir)), 6.0);
+        float haze = 0.0, sun = 0.0;
+        const int steps = ${samples === 0 ? 4 : 9};
+        for(int i=0; i<steps; i++) {
+          vec3 pos = uEye + dir * (path * (float(i)+jitter)/float(steps));
+          vec2 uvCloud = (pos.xz - pos.y*uSunDir.xz/uSunDir.y + vec2(uTime*1.35,0.0))/165.0;
+          float cloud = textureLod(tNoise,uvCloud,0.0).r;
+          float shade = woodSunAt(pos) * (1.0-smoothstep(.43,.71,cloud));
+          float belt = 1.0-smoothstep(3.0,20.0,abs(pos.y-97.0 + cloud*15.0));
+          float density = .00095 + .036 * uAir.w * belt * smoothstep(.21,.64,cloud);
+          float mass = density*path/float(steps);
+          haze += mass;
+          sun += mass*shade;
+        }
+        float scatter = 1.0-exp(-haze);
+        vec3 tint = mix(uHaze,vec3(.25,.33,.62),uAir.y);
+        vec3 shafts = vec3(1.,.79,.44)*(.46+1.6*forwardLight)*sun*(1.0-uAir.y);
+        vec3 color = mix(pigment,tint,scatter*.74) + shafts/(1.+haze);
+        // Keep the shadows blue and the highest lights warm.
+        float value = luma(color);
+        color += vec3(-.028,-.016,.016)*(1.0-smoothstep(.09,.52,value));
+        color *= 1.0-.17*dot(uv-.5,uv-.5);
+        if(uAir.y>.0){
+          float pool = 1.-smoothstep(3.,16.,distance(h.xyz/max(h.w,1e-6),uLantern));
+          color *= mix(vec3(1.),vec3(.55,.65,.83),uAir.y*(1.-pool));
+          color += vec3(.24,.123,.022)*pool*uAir.y;
+        }
+        return color;
+      }
       // a soft ring of samples r painted pixels out (n of them), for washes and glows
       vec3 ring(vec2 uv, float r, float turn) {
         vec2 t = r / uInner;
@@ -160,12 +209,13 @@ export function createFrame(renderer, shared, { samples = 4 } = {}) {
           col = tc(vUv);
           if (st == 1) grain = max(grain, 1.0);
         }
-        if (grain > 0.0) {
+        if (grain > 0.0 && uDetail) {
           float dx = tooth((px + vec2(1.0, 0.0)) / k) - t, dy = tooth((px + vec2(0.0, 1.0)) / k) - t;
           col *= 1.0 + ((0.6 * dx - 0.8 * dy) * 0.36 + (t - 0.5) * 0.06) * grain;
           // (on the card the lightest passages take a little of its warmth)
           if (st == 1) col = mix(col, col * vec3(1.02, 0.99, 0.93), smoothstep(0.55, 0.95, luma(col)));
         }
+        if (st != 0 && uDetail) col = atmosphere(col, vUv, h21(px));
         // matte: the brightest passages roll off toward the white of the card, the darks are lifted and chalky
         vec3 over = max(col - 0.84, 0.0);
         col = min(col, 0.84) + over / (1.0 + over * 5.0);
@@ -211,6 +261,8 @@ export function createFrame(renderer, shared, { samples = 4 } = {}) {
       uniforms.uInner.value.copy(inner);
     },
     render(world, camera) {
+      uniforms.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+      uniforms.uEye.value.copy(camera.position);
       renderer.setRenderTarget(target);
       renderer.clear();
       renderer.render(world, camera);

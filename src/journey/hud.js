@@ -28,6 +28,7 @@ export function createHud() {
     },
     /** The title leaves. */
     begin() {
+      $('dream').hidden = true;
       title?.classList.add('gone');
       setTimeout(() => title?.classList.add('off'), 2600);
       setTimeout(() => this.hint(), 1800);

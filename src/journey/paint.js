@@ -93,7 +93,9 @@ float birdShade(vec2 xz) {
 float lightOn(vec3 P, vec3 Nn) {
   // (colour does the work here, not light: only ground well turned from the sun, or in cast shade, goes dark)
   float l = mix(0.3, 1.0, woodSunAt(P + Nn * 0.5 + vec3(0.0, 0.25, 0.0))) * clamp(dot(Nn, uSunDir) * 0.9 + 0.62, 0.0, 1.0);
-  return l * (1.0 - 0.92 * birdShade(P.xz));
+  vec2 cloudUV = (P.xz - P.y*uSunDir.xz/uSunDir.y + vec2(uTime*1.35,0.0))/165.0;
+  float cover = smoothstep(.42,.71,texture(tNoise,cloudUV).r);
+  return l * (1.0 - 0.92 * birdShade(P.xz)) * (1.0-cover*(.19+.23*uAir.z));
 }
 
 // Which painting a spot of ground belongs to. Between two, each stroke takes one or the other.
@@ -126,19 +128,22 @@ Paint groundPaint(vec3 P, vec3 Nn, vec4 m, float lit, vec4 r, vec4 q) {
   if (zone == 1) {
     // bands that follow the lie of the land, each one colour, every stroke in a band leaning the same way
     vec2 gF = -Nn.xz / max(Nn.y, 0.2) * 0.11 + vec2(0.034, 0.021);
-    float F = (P.y * 0.11 + dot(xz, vec2(0.034, 0.021)) + 1.5 * texture(tNoise, xz / 190.0).r + 0.35 * texture(tNoise, xz / 47.0).g) * 8.5;
+    float F = (P.y * 0.11 + dot(xz, vec2(0.034, 0.021)) + 1.5 * texture(tNoise, xz / 190.0).r + 0.35 * texture(tNoise, xz / 47.0).g) * 3.2;
     float id = floor(F + (q.x - 0.5) * 0.14);
-    float id2 = id;
+
     int k = int(mod(id * 3.0 + floor(fract(sin(id * 12.9898) * 43758.5453) * 2.0), 8.0));
     g.c1 = hc(k, lit, q.y);
     g.c2 = hc(k, lit + 0.2, q.w) * 1.1;
     vec2 across = normalize(gF + 1e-4);
     vec2 d2 = normalize(across + vec2(-across.y, across.x) * 0.45);
     g.dir = vec3(d2.x, 0.0, d2.y);
-    g.len = 1.15;
+    float comb = sin(dot(xz,across)*6.0 + 2.0*r.x);
+    g.len = 1.65 + .22*comb;
+    g.c1 *= .94 + .07*comb;
+    g.c2 *= .96 + .06*comb;
     g.jit = 0.2;
     // far off the bands are lost and each hill is one quiet field of colour
-    if (q.z < smoothstep(90.0, 210.0, eyeDist)) {
+    if (q.z < smoothstep(110.0, 245.0, eyeDist)) {
       float hid = floor(texture(tNoise, xz / 330.0).r * 6.0 + texture(tNoise, xz / 110.0).g * 2.0);
       g.c1 = mix(hc(int(mod(hid * 3.0, 8.0)), lit, q.y), vec3(0.64, 0.68, 0.52), 0.32);
       g.c2 = g.c1 * 1.04;

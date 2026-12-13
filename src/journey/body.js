@@ -121,10 +121,10 @@ export function createBody(man, animator) {
       if (w < 0.01) return;
       for (const s of ['l', 'r']) {
         const sx = side(s), sway = 0.04 * Math.sin(t * 1.7 + sx);
-        aim(`thigh_${s}`, `calf_${s}`, own(a.set(sx * 0.86, -0.3, 0.42)), w);
-        aim(`calf_${s}`, `foot_${s}`, own(a.set(sx * 0.3, -0.92, -0.22 + sway)), w);
-        aim(`upperarm_${s}`, `lowerarm_${s}`, own(a.set(sx * 0.3, -0.72, 0.6)), w);
-        aim(`lowerarm_${s}`, `hand_${s}`, own(a.set(-sx * 0.12, -0.62, 0.78)), w);
+        aim(`thigh_${s}`, `calf_${s}`, own(a.set(sx * 0.85, -0.23, 0.54)), w);
+        aim(`calf_${s}`, `foot_${s}`, own(a.set(sx * 0.45, -0.90, -0.17 + sway)), w);
+        aim(`upperarm_${s}`, `lowerarm_${s}`, own(a.set(sx * 0.34, -0.90, 0.4)), w);
+        aim(`lowerarm_${s}`, `hand_${s}`, own(a.set(-sx * 0.08, -0.87, 0.5)), w);
       }
     },
     /** His left hand goes down to `target` (the world's): the child's hand is in it. */

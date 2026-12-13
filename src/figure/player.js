@@ -109,7 +109,7 @@ export class Player {
       // jump
       if (input.jump && this.grounded) return this.jump(dt, want);
       // (swimming, set by the game: there is no first step, no turning on the spot and no stopping step in the water)
-      const idle = this.speed < 0.15 && !this.swimming;
+      const idle = !this.t.direct && this.speed < 0.15 && !this.swimming;
       // turn on the spot: free movement asked for far behind him, or aiming past his shoulder
       if (idle && this.grounded) {
         const ask = this.strafe ? camYaw : want.mag > 0.05 ? want.dirYaw : null;
@@ -135,7 +135,7 @@ export class Player {
       }
       // stop: let go while moving
       this.moveTime = this.speed > 0.5 ? (this.moveTime ?? 0) + dt : 0;
-      if (!this.strafe && !this.swimming && want.mag < 0.05 && this.grounded && this.speed > 0.9 && this.moveTime > 0.6) {
+      if (!this.t.direct && !this.strafe && !this.swimming && want.mag < 0.05 && this.grounded && this.speed > 0.9 && this.moveTime > 0.6) {
         const clip = this.speed > A.setup.speeds.run + 0.4 ? 'Sprint_To_Idle' : this.speed > 2.4 ? 'Run_To_Idle' : 'AM_Walk_To_Idle';
         const from = A.match(clip, A.currentFeet(), 0, 0.3);
         this.mode = 'stop';
@@ -280,7 +280,7 @@ export class Player {
     this.vel.y = Math.sqrt(2 * t.gravity * t.jumpHeight);
     this.grounded = false;
     this.mode = 'jump';
-    this.jumpedAt = performance.now();
+    this.jumpAge = 0;
     const info = A.info.Jump_Start;
     A.enter(A.oneShot('jumpStart', 'Jump_Start', { from: info.launch ?? 0.35, to: 1, rate: 1.25 }), 0.08);
     this.step(dt, new THREE.Vector3(this.vel.x, 0, this.vel.z), false, true);
@@ -314,6 +314,7 @@ export class Player {
 
   /** Moves the capsule by velocity `v` (world, horizontal) for this frame, with gravity. */
   step(dt, v, rootMotion = false, airborne = false) {
+    this.jumpAge = (this.jumpAge ?? 1) + dt;
     const R = this.R, t = this.t;
     // one-shots that just play out (idle extras) hand back to the blend
     const A = this.anim;
@@ -343,7 +344,7 @@ export class Player {
     this.prevFeet.copy(this.feet);
     this.feet.set(p.x + mv.x, p.y + mv.y - this.halfHeight() - t.radius - 0.02, p.z + mv.z);
     if (!this.grounded) { this.airTime += dt; this.lastFallSpeed = -this.vel.y; } else if (!was || this.airTime) { this.airTime = 0; }
-    if (this.grounded && airborne && this.vel.y > 0 && performance.now() - (this.jumpedAt ?? 0) < 150) this.grounded = false;
+    if (this.grounded && airborne && this.vel.y > 0 && this.jumpAge < 0.15) this.grounded = false;
     // actual horizontal speed, for the blend (walls slow him down)
     const hs = Math.hypot(mv.x, mv.z) / Math.max(dt, 1e-4);
     const moved3 = Math.hypot(mv.x, mv.y, mv.z) / Math.max(dt, 1e-4);

@@ -380,7 +380,11 @@ export function createPieces(shared, { low = false } = {}) {
           }
           // the flames at the end of its tail lick about
           if (fx.w > 2.5 && fx.w < 3.5) { p.y += sin(uTime * 5.3 + p.z * 1.1 + p.x * 3.0) * 0.16; p.x += sin(uTime * 4.1 + p.z * 0.9) * 0.12; }
+          if (fx.w > 2.5 && fx.w < 3.5) p.z -= max(0.0, -p.z-7.4)*uFly*0.52;
           float z = p.z, s = z - 1.2, behind = max(-s, 0.0);
+          // Taper the shoulders under his knees and boots.
+          float saddle = 1.0 - smoothstep(0.35, 1.9, abs(s));
+          p.x *= 1.0 - 0.37 * saddle;
           // the wave that runs down it: small at the head, wide at the tail
           float ph = z * ${WAVE.k.toFixed(2)} - uTime * ${WAVE.w.toFixed(2)};
           p.x += sin(ph) * (0.1 + 0.105 * behind) * uSwim;
@@ -453,7 +457,7 @@ export function createPieces(shared, { low = false } = {}) {
       for (let i = 0; i < 15; i++) {
         const u = (i + 0.5) / 15, wig = Math.sin(u * 5 + ph) * 0.3 * u;
         const q = V(ox * u * u + wig, 0.76 + oy * u * u + wig * 0.5, -7.1 - len * u);
-        kit.fx(0.35, 1, 0, 3);
+        kit.fx(0.35, 2, 0, 3);
         kit.dab(q, V(-2 * ox * u - 0.3 * Math.cos(u * 5 + ph), -2 * oy * u, -len).normalize(), UP, u < 0.3 ? flame : u < 0.68 ? (kit.rand() < 0.5 ? flame : orange) : ember, 0.6 * (1 - 0.55 * u), len / 15 * 2.2);
       }
     }
@@ -462,6 +466,54 @@ export function createPieces(shared, { low = false } = {}) {
     kit.fx(0);
     add('salamander', kit, { cast: false });
     const sal = things.salamander;
+    // Keep an actual path behind the tail, including its lateral swimming
+    // motion. Three filaments fade into loose embers over the next second.
+    const path = Array.from({length: 32}, () => V());
+    const wake = createKit(shared, {
+      seed: 543, additive: true, order: 6, minPx: [1, 2], maxPx: [220, 500],
+      cells: [0, 3], uniforms: { uPath: { value: path } },
+      decl: 'uniform vec3 uPath[32];',
+      warp: /* glsl */ `
+        void warp(inout vec3 p, inout vec3 n, inout vec3 d, vec4 fx) {
+          float age = p.x;
+          int i = int(age*30.);
+          vec3 tangent = uPath[i+1]-uPath[i];
+          float phase = age*9. - uTime*3. + p.y;
+          float span = (.2+age*.88)*p.z;
+          p = mix(uPath[i],uPath[i+1],fract(age*30.));
+          d = normalize(tangent + vec3(.0001));
+          vec3 side = normalize(cross(d,vec3(0.,1.,0.))+vec3(.0001));
+          p += span*(side*cos(phase)+vec3(0.,.5+sin(phase),0.));
+        }`,
+      tail: 'd.alive *= (1.-smoothstep(.15,1.,aPos.x)) * smoothstep(1.7,4.0,distance(cameraPosition,d.pos));',
+    });
+    const hues = [[.38,.14,.025],[.3,.048,.019],[.33,.22,.07]].map(c => wake.pal(c,c,c));
+    wake.fx(0,2);
+    for(let i=0;i<180;i++) {
+      const t = (i%60)/60, j = Math.floor(i/60);
+      wake.dab(V(t,j*2.094,1),UP,V(0,0,1),hues[j],.18*(1-.65*t),.94);
+      if (i%2===0) wake.dab(V(t,i,2+wake.rand()*2),UP,V(0,0,1),hues[2],.085,.19);
+    }
+    const trail = wake.build();
+    group.add(trail.group);
+    trail.show(0);
+    let stamp = -10;
+    const tip = V();
+    sal.trail = (time, active) => {
+      if (!active) { stamp = -10; trail.show(0); return; }
+      const z = -7.3, s = z - 1.2, ph = z*WAVE.k - time*WAVE.w, u = sal.uniforms;
+      tip.set(Math.sin(ph)*(.1-.105*s)*u.uSwim.value - u.uBend.value*s*s*.5,
+        .76 + Math.sin(ph+1.3)*(.05-.062*s)*u.uFly.value - u.uArch.value*s*s*.5,z).applyMatrix4(u.uModel.value);
+      if (time-stamp > .2 || path[0].distanceToSquared(tip)>100) {
+        for(const v of path) v.copy(tip);
+        stamp = time;
+      } else if (time-stamp >= 1/30-1e-6) {
+        for(let i=31;i>0;i--) path[i].copy(path[i-1]);
+        stamp = time;
+      }
+      path[0].copy(tip);
+      trail.show(.84);
+    };
     /** Where he sits, in its own frame, at time t: the wave carries the seat with it (as the shader has it). */
     sal.seat = (t, out = V()) => {
       const z = 1.2, ph = z * WAVE.k - t * WAVE.w, u = sal.uniforms;
@@ -568,7 +620,7 @@ export function createPieces(shared, { low = false } = {}) {
 
     // smoke: a black column and a white one beside the altar, and the wreath of dark cloud round the mountain's
     // head, with a hole left over the summit
-    const smoke = createKit(shared, { seed: 37, cells: [4, 2], minPx: [6, 6], maxPx: [2600, 2600], jitter: 0.18, lift: 0, warp: /* glsl */ `
+    const smoke = createKit(shared, { seed: 37, cells: [0, 4], minPx: [6, 6], maxPx: [2600, 2600], jitter: 0.18, lift: 0, warp: /* glsl */ `
       void warp(inout vec3 p, inout vec3 n, inout vec3 d, vec4 fx) {
         p.x += sin(uTime * 0.21 + p.y * 0.19 + fx.w) * (0.6 + fx.w * 0.5);
         p.z += cos(uTime * 0.17 + p.y * 0.23 + fx.w * 2.0) * (0.6 + fx.w * 0.5);
@@ -601,9 +653,9 @@ export function createPieces(shared, { low = false } = {}) {
       }
     }
     for (let i = 0; i < (low ? 380 : 620); i++) {
-      const a = rand() * 6.283, r = 44 + 170 * Math.pow(rand(), 0.8), y = S.y + 14 + 62 * rand() + r * 0.1;
+      const a = rand() * 6.283, r = 44 + 170 * Math.pow(rand(), 0.8), y = S.y + 29 + 24 * Math.sin(4*a) + 35 * rand() + r * 0.1;
       smoke.fx(0, 0, 0, 2 + 6 * rand());
-      smoke.dab(V(S.x + Math.cos(a) * r, y, S.z + Math.sin(a) * r), V(-Math.sin(a), 0.2 * (rand() - 0.5), Math.cos(a)), V(Math.cos(a) * 0.3, rand() < 0.5 ? 1 : -0.6, Math.sin(a) * 0.3), rand() < 0.1 ? pale : rand() < 0.5 ? brown : storm, 15 + 14 * rand(), 16 + 16 * rand());
+      smoke.dab(V(S.x + Math.cos(a) * r, y, S.z + Math.sin(a) * r), V(-Math.sin(a), 0.2 * (rand() - 0.5), Math.cos(a)), V(Math.cos(a) * 0.3, rand() < 0.5 ? 1 : -0.6, Math.sin(a) * 0.3), rand() < 0.1 ? pale : rand() < 0.5 ? brown : storm, 18 + 14 * rand(), 38 + 28 * rand());
       if (i % 2 === 0) smoke.dab(V(S.x + Math.cos(a) * r + (rand() - 0.5) * 9, y + 5 + 4 * rand(), S.z + Math.sin(a) * r + (rand() - 0.5) * 9), V(-Math.sin(a), 0, Math.cos(a)), V(0, 1, 0), stormHi, 8 + 6 * rand(), 8 + 6 * rand());
     }
     add('smoke', smoke, { cast: false });

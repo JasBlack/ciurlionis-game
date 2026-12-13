@@ -1,3 +1,4 @@
+import { director } from './director.js';
 import { createGallery } from './gallery.js';
 // Čiurlionis · Kelionė. The painter walks out of the sea and through his own paintings, as in the film: the
 // striped hills, the willows, the ram's ledge, the sunset and the horn-harp, the king's garden, the pond, the
@@ -38,7 +39,7 @@ import { createHud } from './hud.js';
 
 const q = new URLSearchParams(location.search);
 const capture = q.has('capture');
-const low = (q.get('quality') ?? window.patch?.quality ?? 'high') === 'low';
+const low = (q.get('quality') ?? window.patch?.quality ?? (matchMedia('(pointer:coarse)').matches ? 'low' : 'high')) === 'low';
 
 let shown = true;
 let loaded = false;
@@ -131,12 +132,12 @@ const figure = await figureComing;
 const { man } = figure;
 scene.add(man.object, figure.dabs);
 // (his own pace is a brisk walk, a little quicker than the walk's own: the stride is kept and the steps come quicker)
-const animator = new Animator(man, { ...SETUP, speeds: { ...SETUP.speeds, walk: 1.85 } });
+const animator = new Animator(man, { ...SETUP, speeds: { ...SETUP.speeds, walk: 2.15, run: 4.85, sprint: 7.8 } });
 const START = PLACES.start;
 const spawn = new THREE.Vector3(START.x, floorAt(START.x, START.z), START.z);
-const player = new Player({ RAPIER, world: physics, man, animator, spawn, yaw: Math.PI, tuning: { ...TUNING, maxSlopeDeg: 62, stepHeight: 0.42 } });
+const player = new Player({ RAPIER, world: physics, man, animator, spawn, yaw: Math.PI, tuning: { ...TUNING, direct: true, accel: { walk: 10, run: 17, sprint: 15 }, decel: 22, turn: { walk: 12, run: 10, sprint: 7 }, airControl: 4, maxSlopeDeg: 62, stepHeight: 0.42 } });
 // (only a long run tires him, and not for long)
-player.tire = { speed: 4.5, after: 40, hold: 3 };
+player.tire = { speed: 6.8, after: 40, hold: 3 };
 const follow = new Follow(camera);
 follow.yaw = Math.PI;
 follow.pitch = 0.0;
@@ -147,7 +148,8 @@ const input = new Input(renderer.domElement, { pads: !capture && !q.has('nopad')
 physics.step();
 lap('figure');
 
-const frame = createFrame(renderer, shared);
+const frame = createFrame(renderer, shared, { samples: low ? 0 : 2 });
+frame.uniforms.uLantern.value.copy(props.things.king.knee).y += 2;
 frame.uniforms.uCanvas.value = q.has('canvas') ? +q.get('canvas') : 0; // no grain laid over the picture: the strokes are its surface
 frame.uniforms.uBorder.value = q.has('border') ? +q.get('border') : 0; // the picture runs to the edge of the screen
 // the finish, after one of his media (?style=0..6, card by default); V tries the next
@@ -201,6 +203,9 @@ function place(x, z, yaw) {
   player.body.setTranslation({ x, y: y + player.t.radius + half + 0.05, z }, true);
   physics.propagateModifiedBodyPositionsToColliders();
   player.feet.set(x, y, z); player.prevFeet.copy(player.feet); player.visualY = y;
+  player.prevSpeed = player.airTime = player.turnRate = player.accelF = player.wallTime = player.blocked = 0;
+  player.swimming = false;
+  jumpBuffer = 0;
   player.vel.set(0, 0, 0); player.speed = 0; player.mode = 'move'; player.grounded = true;
   player.yaw = player.lastYaw = yaw;
   follow.yaw = yaw; follow.pivot.set(0, 0, 0);
@@ -232,7 +237,8 @@ const pose = new THREE.Vector3();  // where his feet are drawn: in the water his
 let swim = 0;    // 0 on his feet .. 1 swimming
 let stroke = 0;  // 0 treading water .. 1 swimming forward
 let strokeU = 0; // the moment of the stroke, 0..1
-let riding = 0;
+let jumpBuffer = 0;
+const hipOffset = new THREE.Vector3();
 const body = createBody(man, animator);
 const hold = { weight: 0, want: 0, target: new THREE.Vector3() }; // his left hand, given to the child
 const ctx = {
@@ -246,6 +252,7 @@ const ctx = {
 };
 const story = createStory(ctx);
 ctx.story = story;
+const direct = director(camera, follow, story, shared);
 
 // --- walking where he is sent: a click on the ground (or the sea) is a place to go. He makes for it as if the
 // keys were held toward it, running when it is far and walking the last of the way, until he is there, the keys are
@@ -298,7 +305,7 @@ if (fly.el) {
     while (fly.trail.length && now - fly.trail[0][2] > 260) fly.trail.shift();
     if (fly.box) c.clearRect(...fly.box);
     fly.box = null;
-    if (!fly.on || document.pointerLockElement) { fly.was = false; return; } // (while a drag holds the mouse, there is no cursor)
+    if (story.dream || !fly.on || document.pointerLockElement) { fly.was = false; return; } // (while a drag holds the mouse, there is no cursor)
     // (the sparks keep a little behind the hand, as fireflies would)
     if (!fly.was) { fly.ox = fly.x; fly.oy = fly.y; fly.was = true; }
     const lag = 1 - Math.exp(-20 * dt);
@@ -424,15 +431,29 @@ function steer(inp, dt) {
   inp.device = 'pad';
 }
 
-function tick(dt) {
-  dt = Math.min(dt, 1 / 20);
+// Consume transient input once per display frame. Run the capsule, flight,
+// skeleton and camera together in small steps and paint only the final pose.
+function tick(elapsed, paint = true) {
+  const span = Math.min(Math.max(elapsed, 0.00001), 0.25);
+  const count = Math.ceil(span * 60);
+  for (let i = 0; i < count; i++) simulate(span / count);
+  if (!paint) return;
+  figure.update();
+  ground.follow(camera.position.x, camera.position.z);
+  water.follow(camera.position.x, camera.position.z);
+  shade.update(scene, root);
+  frame.uniforms.uWash.value = hud.wash;
+  frame.render(scene, camera);
+}
+
+function simulate(dt) {
   time += dt;
   const inp = input.read(dt);
   // a click is a place to walk to once the journey has begun and while he is his own master (not on the salamander)
-  input.clickable = !story.waiting && !story.frozen && !ctx.scripted;
+  input.clickable = !story.dream && !story.waiting && !story.frozen && !ctx.scripted;
   if (input.clickable) for (const c of inp.clicks ?? []) sendTo(c.x, c.y);
   // the eye follows the free mouse once the journey has begun (not on the title, nor while the story holds the eye)
-  input.follows = !story.waiting && !ctx.eye;
+  input.follows = !story.dream && !story.waiting && !ctx.eye;
   // the eye does not tilt up and down with the mouse: it keeps the painting's horizon (the wheel steps it back or in).
   // A press dragged up or down is kept for the flight instead, which climbs or stoops by it when there is no mouse.
   // Only with the middle button held does the eye go round him freely, up and over as well; let go, it settles back
@@ -440,28 +461,45 @@ function tick(dt) {
     follow.pitch = THREE.MathUtils.clamp(follow.pitch + inp.look.y, -0.35, 1.1);
   } else {
     ctx.climb = THREE.MathUtils.clamp((ctx.climb ?? 0) * Math.exp(-0.5 * dt) + inp.look.y * 2.5, -1, 1);
-    follow.pitch += ((ctx.scripted ? 0.3 : 0.04) - follow.pitch) * (1 - Math.exp(-2.2 * dt));
+    follow.pitch += ((story.flight ? 0.23 - story.flight.pitch * 0.65 : 0.04) - follow.pitch) * (1 - Math.exp(-2.2 * dt));
   }
   inp.look.y = 0;
   updateCursor(inp);
   steer(inp, dt);
-  // his own pace, with the keys or sent by a click, is a brisk walk; Shift held is a run. (There is no sprint here.)
-  { const hurry = inp.sprint; inp.sprint = false; inp.walk = !hurry; }
+  if (inp.sprint) inp.walk = false;
   if (story.frozen) { inp.move.x = inp.move.y = 0; inp.jump = false; }
   if (swim > 0.5) {
     // swimming is slower than running, and there is no sprinting or jumping in it
+    const pace = inp.sprint ? 1 : 0.86;
     inp.sprint = false; inp.jump = false; inp.walk = false; // (the swim keeps its own pace)
     const m = Math.hypot(inp.move.x, inp.move.y);
-    // (held at 0.71 of the way, which the player reads as 2.8 m/s: between his walk and his run)
-    if (m > 0.05) { inp.move.x *= 0.71 / m; inp.move.y *= 0.71 / m; inp.device = 'pad'; }
+    if (m > 0.05) { inp.move.x *= pace / m; inp.move.y *= pace / m; inp.device = 'pad'; }
   }
+  // A press just before landing survives until the capsule touches ground.
+  jumpBuffer = inp.jump ? .14 : Math.max(0, jumpBuffer-dt);
+  if (swim > .5 || ctx.scripted || story.frozen || story.dream) jumpBuffer = 0;
+  inp.jump = player.grounded && jumpBuffer > 0;
+  if (inp.jump) jumpBuffer = 0;
+  story.beforePose(dt, inp);
   if (ctx.scripted) {
     root.copy(ctx.scripted.root);
     player.yaw = ctx.scripted.yaw;
     player.feet.copy(root); player.speed = 0;
   } else {
-    player.swimming = swim > 0.5;
-    player.update(dt, inp, follow.yaw);
+    const tour = story.route;
+    if (tour) {
+      // Choreographed travel follows the same floor as the physical capsule.
+      const {x,z} = tour.pos;
+      player.feet.set(x, floorAt(x,z), z);
+      player.visualY = player.feet.y;
+      player.speed = tour.speed;
+      player.yaw = Math.atan2(tour.dir.x, tour.dir.z);
+      player.grounded = true;
+      player.moveAngle = 0;
+    } else {
+      player.swimming = swim > 0.5;
+      player.update(dt, inp, follow.yaw);
+    }
     // into deep water or off the map: he is set back on the way, where he was nearest it
     if ((!ctx.flood && player.feet.y < shared.uSea.value - 2.1) || Math.max(Math.abs(player.feet.x), Math.abs(player.feet.z)) > EXTENT - 8) {
       const n = nearWay(player.feet.x, player.feet.z);
@@ -469,7 +507,7 @@ function tick(dt) {
       for (const p of way) if (Math.abs(p.s - n.s) < Math.abs(best.s - n.s)) best = p;
       place(best.x, best.z, player.yaw);
     }
-    root.copy(player.visualRoot(dt));
+    root.copy(tour ? player.feet : player.visualRoot(dt));
     const depth = shared.uSea.value - root.y;
     swim += ((depth > 1.05 ? 1 : 0) - swim) * (1 - Math.exp(-3.5 * dt));
   }
@@ -509,22 +547,28 @@ function tick(dt) {
   if (moving && player.mode === 'move' && !player.strafe && !inWater) animator.leanInto(dt, player.turnRate, player.speed, player.accelF);
   else animator.leanInto(dt, 0, 0, 0);
   const onGround = moving && player.grounded && player.mode !== 'jump' && player.mode !== 'air';
-  animator.placeFeet(dt, (x, z, from) => player.ground(x, z, from, 1.4), pose.y, onGround ? 1 - swim : 0);
+  if (!ctx.scripted?.ride) animator.placeFeet(dt, (x, z, from) => player.ground(x, z, from, 1.4), pose.y, onGround ? 1 - swim : 0);
   man.object.updateMatrixWorld(true);
   body.stand(dt, onGround && swim < 0.1 && player.speed < 0.15);
   body.swim(swim, stroke, strokeU, time, pitch, rise);
-  riding += ((ctx.scripted?.ride ? 1 : 0) - riding) * (1 - Math.exp(-6 * dt));
-  body.ride(riding, time);
+  if (ctx.scripted?.ride) {
+    body.ride(1, time);
+    // The animation's pelvis height varies. Anchor the actual bone to the
+    // displaced back, including roll and pitch, without accumulating offsets.
+    hipOffset.copy(ctx.scripted.hip).sub(body.joint('pelvis'));
+    man.object.position.add(hipOffset);
+    man.object.updateMatrixWorld(true);
+  }
   reachOut(dt);
   hold.weight += (hold.want - hold.weight) * (1 - Math.exp(-6 * dt));
   body.hold(hold.weight, hold.target);
-  figure.update();
 
   follow.update(dt, root, inp.look, inp.zoom, (o, d, max) => {
     let hit = player.castRay(o, d, max);
     if (hit != null && o.y + d.y * hit - heightAt(o.x + d.x * hit, o.z + d.z * hit) < 0.5) hit = null;
     return hit;
   }, (x, z) => Math.max(heightAt(x, z), shared.uSea.value) + 0.35);
+  direct(dt, root, inp, player.speed, swim);
   // the story may hold the eye (the first look at Rex, the clouds over the willows, the ride)
   if (ctx.eye && ctx.eye.blend > 0.001) {
     const b = ctx.eye.blend * ctx.eye.blend * (3 - 2 * ctx.eye.blend);
@@ -544,11 +588,7 @@ function tick(dt) {
   call.classList.toggle('active', story.guiding);
   mood.update(dt, ctx.zone ?? zoneAt(root.x, root.z));
   props.update(time, dt, root, camera);
-  ground.follow(camera.position.x, camera.position.z);
-  water.follow(camera.position.x, camera.position.z);
-  shade.update(scene, root);
-  frame.uniforms.uWash.value = hud.wash;
-  frame.render(scene, camera);
+
 }
 
 const SPOTS = {
@@ -558,6 +598,9 @@ const SPOTS = {
 window.lab = {
   THREE, player, follow, camera, input, animator, figure, shared, frame, renderer, timings, heightAt, landAt, zoneAt, ctx, story, props, mood, PLACES,
   step(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) tick(dt); },
+  advance(seconds, fps = 60) {
+    for (let n = 0; n < Math.round(seconds * fps); n++) tick(1 / fps, false);
+  },
   setInput(fn) { input.override = fn; },
   /** Puts him at (x, z) on the ground, facing (fx, fz), with the eye behind him. */
   teleport(x, z, fx, fz) { place(x, z, Math.atan2(fx - x, fz - z)); mood.update(0, zoneAt(x, z), 0); tick(1 / 60); },
@@ -609,11 +652,12 @@ if (!capture && !q.has('debug')) {
   say(0.9, 'Mixing tempera');
 }
 story.begin(q.get('at'));
-for (let i = 0; i < (capture ? 1 : 5); i++) {
+if (q.has('dream')) story.visit(story.level, true);
+for (let i = 0; i < (capture ? 1 : 2); i++) {
   tick(1 / 60);
   if (capture) break;
   await gpuDone();
-  say(0.9 + 0.02 * (i + 1), 'First strokes');
+  say(0.9 + 0.05 * (i + 1), 'First strokes');
   await turn();
 }
 lap('first frame');
@@ -641,15 +685,15 @@ function govern(dt) {
   frames++; seen += dt;
   if (seen > 0.5) { meter.textContent = `${Math.round(frames / seen)} fps · ${(renderer.getPixelRatio() * frame.scale).toFixed(2)}x · ${frame.inner.x}x${frame.inner.y}`; frames = 0; seen = 0; }
   // only while it is being played: a window in the background is slowed by the browser, not by the picture
-  if (fixedRatio || !document.hasFocus()) { slow = quick = 0; return; }
+  if (fixedRatio || !frame.uniforms.uDetail.value || !document.hasFocus()) { slow = quick = 0; return; }
   played += dt;
   slow = dt > 1 / 40 ? slow + dt : Math.max(0, slow - dt * 2);
   quick = dt < 1 / 52 ? quick + dt : 0;
   const ratio = renderer.getPixelRatio() * frame.scale, set = setResolution;
-  if (slow > 1.5 && ratio > 0.6) {
+  if (slow > .85 && ratio > 0.6) {
     // (if it had just been raised and could not hold that, it is not raised so far again)
     if (played - raisedAt < 12) ceiling = Math.max(0.6, ratio * 0.9);
-    set(Math.max(0.6, ratio * 0.85));
+    set(Math.max(0.6, ratio * (dt > .060 ? .7 : .85)));
   } else if (quick > 10 && ratio < ceiling - 0.01) {
     set(Math.min(ceiling, ratio * 1.12));
     raisedAt = played;
@@ -659,7 +703,7 @@ function govern(dt) {
 let running = false, paused = false;
 let last = 0;
 function run() {
-  const want = shown && !capture && !paused;
+  const want = shown && !document.hidden && !capture && !paused;
   if (want === running) return;
   running = want;
   last = performance.now();
@@ -669,6 +713,7 @@ if (!capture) {
   const hint = document.getElementById('hint');
   addEventListener('keydown', (e) => { if (e.code === 'KeyH') hint.classList.toggle('off'); });
 }
+document.addEventListener('visibilitychange', run);
 loaded = true;
 run();
 say(1, 'Ready');
@@ -677,6 +722,10 @@ hud.ready(story.waiting);
 if (!clean) {
   createGallery({ story, input, hud, finish: frame.uniforms.uStyle, styles: STYLES,
     pause(value) { paused = value; run(); },
+    performanceMode(on) {
+      frame.uniforms.uDetail.value = !on;
+      setResolution(on ? .7 : fixedRatio || ceiling);
+    },
   });
 }
 block.ready();

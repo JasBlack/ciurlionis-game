@@ -56,7 +56,7 @@ void makeDab(inout Dab d) {
   float drift = smoothstep(0.4, 0.7, texture(tNoise, foot / 37.0).a);
   bool reed = zone == 6 && h0 < 1.3;
   float chance = zone == 0 ? 0.25 + 0.4 * drift : zone == 2 ? 0.45 + 0.4 * drift : zone == 3 ? (0.1 + 0.5 * drift) * (1.0 - m.b)
-    : zone == 4 ? 0.03 + 0.1 * drift : zone == 5 ? 0.02 + 0.05 * drift : reed ? 0.9 : 0.25 * drift;
+    : zone == 4 ? 0.03 + 0.1 * drift : zone == 5 ? 0.06 + 0.14 * drift : reed ? 0.9 : 0.25 * drift;
   if (q.x > chance * (1.0 - m.r)) { d.alive = 0.0; return; }
   // a broad frond, a reed, or a blade of grass
   bool frond = zone == 5 || (zone == 3 && q.z > 0.5);
@@ -78,9 +78,13 @@ void makeDab(inout Dab d) {
   if (zone == 5 && kind == 2) c = paint3(vec3(0.34, 0.62, 0.58), vec3(0.18, 0.44, 0.46), vec3(0.06, 0.2, 0.32), lit, f.w);
   if (zone == 5 && f.w > 0.92) c = paint3(vec3(0.92, 0.32, 0.2), vec3(0.72, 0.2, 0.16), vec3(0.34, 0.1, 0.18), lit, f.x);
   if (zone == 4) c = mix(vec3(0.1, 0.22, 0.5), vec3(0.84, 0.6, 0.2), step(0.8, f.w) * 0.7);
-  float tall = zone == 2 ? mix(0.5, 0.95, f.z) : zone == 5 ? mix(0.7, 1.5, f.z) : reed ? mix(1.1, 2.0, f.z) : mix(0.3, 0.6, f.z);
+  float tall = zone == 2 ? mix(0.5, 0.95, f.z) : zone == 5 ? mix(0.8, 2.25, f.z) : reed ? mix(1.1, 2.0, f.z) : mix(0.3, 0.6, f.z);
   float sway = sin(uTime * (1.6 + f.z) + f.w * 40.0) * (0.04 + 0.1 * gust);
   vec2 lean = fan * (frond ? 0.9 + 1.2 * f.y : reed ? 0.05 + 0.12 * f.y : 0.14 + 0.4 * f.y) + uWind.xy * (0.08 + 0.6 * gust + sway);
+  vec2 away = foot-uFocus.xz;
+  float part = (1.0-smoothstep(0.0,1.35,length(away))) * (1.0-smoothstep(1.0,3.0,abs(P.y-uFocus.y)));
+  lean += away * (part*2.8);
+  tall *= 1.0 - .52*part;
   d.dir = normalize(vec3(lean.x, 1.0, lean.y));
   d.pos = P - vec3(0.0, 0.02, 0.0);
   d.size = vec2((frond ? 0.2 : reed ? 0.055 : 0.042) * big * (0.8 + 0.5 * f.x), tall);
