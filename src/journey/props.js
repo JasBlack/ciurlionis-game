@@ -131,6 +131,35 @@ export function createProps(shared, opts = {}) {
     things.motes = t;
   }
 
+  // A pickup releases three rings of pigment in world space, held at the pearl
+  // even when the rider has flown on. One instanced draw, no per-frame allocation.
+  {
+    const kit = createKit(shared, {
+      seed: 94, additive: true, order: 6, minPx: [2, 4], cells: [4, 2],
+      uniforms: { uOrigin: { value: new THREE.Vector3() }, uAge: { value: 0 } },
+      decl: 'uniform vec3 uOrigin; uniform float uAge;',
+      warp: /* glsl */ `
+        void warp(inout vec3 p, inout vec3 n, inout vec3 d, vec4 fx) {
+          float age = max(0.0, uAge - 0.13 * fx.w);
+          float angle = p.x + age * (fx.w - 0.8);
+          float r = 0.16 + (1.0 - exp(-3.2 * age)) * (2.9 + p.y);
+          vec3 radial = vec3(cos(angle), 0.0, sin(angle));
+          d = vec3(-radial.z, 0.12, radial.x);
+          p = uOrigin + (radial * r + vec3(0., age * (0.9 + p.z) + 0.35 * sin(angle * 3.0 + fx.w), 0.)) * uSizeK;
+        }`,
+      tail: 'd.alive *= smoothstep(0.0, 0.09, uAge - 0.13*aFx.w) * (1.0-smoothstep(0.42, 1.0, uAge));',
+    });
+    const gold = kit.pal(...Array(3).fill([0.75, 0.49, 0.16]));
+    const ice = kit.pal(...Array(3).fill([0.32, 0.54, 0.65]));
+    for (let i = 0; i < 144; i++) {
+      kit.fx(0, 2, 0, Math.floor(i / 48));
+      kit.dab(V(i * Math.PI / 24, kit.rand() * 0.6, kit.rand() * 2), V(1,0,0), V(0,1,0), i % 4 ? gold : ice, 0.075, 0.12 + kit.rand()*0.32);
+    }
+    const echo = things.echo = kit.build();
+    echo.show(0);
+    group.add(echo.group);
+  }
+
   // --- where a click sends him: sparks of gold and rose wind in to the spot along a spiral on the ground, as they
   // wind in to the ring of light, and a little glow is left where they meet. The sparks are painted (they show on
   // pale ground as light alone would not), face the eye, and are drawn over everything: it is a sign for the eye, not a

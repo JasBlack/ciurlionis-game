@@ -60,6 +60,22 @@ export function createPieces(shared, { low = false } = {}) {
     for (const [r, n] of [[3.3, 64], [4.7, 84]]) {
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; halo.dab(V(R.x + Math.cos(a) * r, y0 + 10.6 + Math.sin(a) * r, R.z + 0.6), V(-Math.sin(a), Math.cos(a), 0), V(0, 0, -1), glow, 0.34, 1.1); }
     }
+    // Broken concentric heavens. A longer stroke marks each of twelve divisions.
+    const dust = halo.pal(...Array(3).fill([0.19, 0.13, 0.045]));
+    for (const [radius, count] of [[6.2, 144], [6.6, 96], [10.5, 192], [16, 288], [16.45, 240], [24, 360]]) {
+      for (let i = 0; i < count; i++) {
+        const a = i * Math.PI * 2 / count;
+        const x = Math.cos(a), y = Math.sin(a), r = radius + halo.rand() * 0.08;
+        const pos = V(R.x + x*r, y0 + 10.6 + y*r, R.z + 2.8);
+        if (pos.y < 0) continue;
+        const mark = i % (count / 12) === 0;
+        halo.dab(pos, V(-y, x, 0), V(0,0,-1), dust, 0.11, r * 7 / count);
+        if (radius === 6.2 || mark) {
+          halo.dab(pos, V(x,y,0), V(0,0,-1), mark ? glow : dust, mark ? 0.18 : 0.09, mark ? 1.65 : 0.28 + halo.rand()*0.55);
+          if (mark) halo.dab(pos, V(-y,x,0), V(0,0,-1), glow, 0.17, 0.82);
+        }
+      }
+    }
     add('rexHalo', halo, { cast: false });
   }
 

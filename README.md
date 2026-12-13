@@ -1,8 +1,8 @@
 # Čiurlionis · Kelionė
 
 A walk through the paintings of M. K. Čiurlionis, as a game. The painter swims out of the sea, and travels through
-six landscapes taken from a short film about him. In each, three pearls of light are to be found; when he has them
-a ring of light opens, and the ring is the way into the next. If he is long without finding one, sparks leave him
+six landscapes taken from a short film about him. He searches for three pearls in each of the first four paintings. A ring of light opens when he finds them.
+The flight has six pearls, and the last painting ends with a gift. If he is long without finding one, sparks leave him
 and drift the way it lies.
 
 It runs in the browser (three.js, WebGL2). Everything in the picture is a stroke of paint pinned to the world,
@@ -19,6 +19,9 @@ Then open `http://localhost:5410`. Use Chrome or Edge with a real graphics card.
 
 | | |
 |---|---|
+| Paintings · P or Escape | pause, choose a painting or change the finish. Resume keeps your place. Choosing a painting restarts it. |
+| Continue | return to the start of the last chapter on this browser, when local storage is available |
+| Guide · G | call a trail of sparks for nine seconds, until the next pearl or until the scene changes |
 | Move the mouse | look: the view leans toward the side the mouse is on, and keeps turning while it is at the edge; if the mouse leaves the window the view stays where it is |
 | Click (or tap) the ground or the sea | walk or swim there; sparks wind in to the spot |
 | Drag (left button, or a finger) | turn the view directly |
@@ -43,8 +46,10 @@ Then open `http://localhost:5410`. Use Chrome or Edge with a real graphics card.
 | II | Diena (Day) | willows, figures in the clouds, the round wood, the ram's ledge, the golden cathedral | between the willows, in the wood, on the ledge | ring at the cliff's edge |
 | III | Saulėlydis (Sunset) | the violet way, firs, the harp of horns and its harper | along the way, and at the harp | ring at the horn's tip |
 | IV | Karalių pasaka (The Tale of the Kings) | the night garden, the old king, the child who takes his hand | in the garden, at the king's knee, on the way down | ring at the pond, where the child becomes the salamander |
-| V | Salamandra (The Salamander) | the canal, the wall of white figures, the gate of light, then free flight | on the canal, beyond the gate, high toward the mountain | the great ring on the mountain |
-| VI | Auka (The Offering) | spires, the starred altar, the golden stair, the angel with the pearls | on the terrace, on the stair, at the summit | the angel gives him the pearls: the sea rises, he swims, and it begins again |
+| V | Salamandra (The Salamander) | the canal, the wall of white figures, the gate of light, then free flight | six along the canal and up the mountain | the great ring on the mountain |
+| VI | Auka (The Offering) | spires, the starred altar, the golden stair, the angel with the pearls | three on the angel’s rope at the summit | the angel gives him the pearls: the sea rises, he swims, and it begins again |
+
+The sea takes its palette and nested circles from [Rex](https://ciurlionis.eu/en/content/rex). The paintings menu uses stills rendered from the game. Collecting a pearl sends out three rings of light unless reduced motion is enabled.
 
 ## Address options
 

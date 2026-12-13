@@ -1,3 +1,4 @@
+import { createGallery } from './gallery.js';
 // Čiurlionis · Kelionė. The painter walks out of the sea and through his own paintings, as in the film: the
 // striped hills, the willows, the ram's ledge, the sunset and the horn-harp, the king's garden, the pond, the
 // mountain of the offering; then the sea rises and it begins again. Built on Patch's oil-paint block
@@ -43,6 +44,8 @@ let shown = true;
 let loaded = false;
 const block = patchBlock({ ...recipe.block, onSet() {}, onTrigger() {}, onVisible(visible) { shown = visible; if (loaded) run(); } });
 const hud = createHud();
+const call = document.getElementById('call');
+const clean = capture || q.has('clean');
 let told = 0;
 const say = (value, label) => { told = Math.max(told, value); block.progress(told, label); hud.progress(told, label); };
 say(0.03, 'Laying the ground');
@@ -537,6 +540,8 @@ function tick(dt) {
   shared.uFocus.value.copy(root);
 
   story.update(dt, root, inp);
+  call.hidden = clean || story.waiting || story.frozen || !story.goal;
+  call.classList.toggle('active', story.guiding);
   mood.update(dt, ctx.zone ?? zoneAt(root.x, root.z));
   props.update(time, dt, root, camera);
   ground.follow(camera.position.x, camera.position.z);
@@ -618,7 +623,7 @@ lap('first frame');
 // step higher again, and if that can't be held it settles below it. Only the picture the world is painted into
 // changes size: the screen's canvas keeps its own, so changing it never shows a wiped (black) canvas. ---
 const meter = document.createElement('div');
-meter.style.cssText = 'position:fixed;left:12px;top:10px;color:#fff6dd;font:12px/1.4 monospace;text-shadow:0 1px 4px #000;pointer-events:none;display:none';
+meter.style.cssText = 'position:fixed;left:12px;top:68px;color:#fff6dd;font:12px/1.4 monospace;text-shadow:0 1px 4px #000;pointer-events:none;display:none';
 document.body.appendChild(meter);
 if (q.has('fps')) meter.style.display = 'block';
 addEventListener('keydown', (e) => { if (e.code === 'F2') meter.style.display = meter.style.display === 'none' ? 'block' : 'none'; });
@@ -632,7 +637,7 @@ function setResolution(r) {
   slow = quick = 0;
 }
 function govern(dt) {
-  if (dt > 0.25) return; // a pause, not a slow frame
+  if (dt > 1 || document.hidden) return; // a pause, not a slow frame
   frames++; seen += dt;
   if (seen > 0.5) { meter.textContent = `${Math.round(frames / seen)} fps · ${(renderer.getPixelRatio() * frame.scale).toFixed(2)}x · ${frame.inner.x}x${frame.inner.y}`; frames = 0; seen = 0; }
   // only while it is being played: a window in the background is slowed by the browser, not by the picture
@@ -651,10 +656,10 @@ function govern(dt) {
   }
 }
 
-let running = false;
+let running = false, paused = false;
 let last = 0;
 function run() {
-  const want = shown && !capture;
+  const want = shown && !capture && !paused;
   if (want === running) return;
   running = want;
   last = performance.now();
@@ -669,6 +674,11 @@ run();
 say(1, 'Ready');
 if (q.has('clean') || capture) document.getElementById('hint')?.remove();
 hud.ready(story.waiting);
+if (!clean) {
+  createGallery({ story, input, hud, finish: frame.uniforms.uStyle, styles: STYLES,
+    pause(value) { paused = value; run(); },
+  });
+}
 block.ready();
 window.lab.ready = true;
 window.__block = { ready: true, block, timings, set() {} };

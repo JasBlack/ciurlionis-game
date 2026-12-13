@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 
 const MOODS = [
-  { // 0 the sea under Rex: rose, primrose and pale blue
-    high: [0.5, 0.74, 0.88], low: [0.99, 0.9, 0.62], a: [0.95, 0.74, 0.76], b: [0.7, 0.78, 0.9], haze: [0.94, 0.87, 0.72], hazeSun: [1.0, 0.92, 0.7],
-    dens: 0.0011, air: [0, 0, 0, 0], mirror: 0.5, water: [0.13, 0.3, 0.68], tint: [1, 1, 1], range: [0.66, 0.62, 0.8], glaze: [0.42, 0.46, 0.8],
+  { // 0 the sea under Rex: verdigris, ochre and rose
+    high: [0.065, 0.22, 0.32], low: [1, 0.82, 0.53], a: [0.78, 0.47, 0.36], b: [0.23, 0.46, 0.51], haze: [0.94, 0.87, 0.72], hazeSun: [1.0, 0.92, 0.7],
+    dens: 0.0011, air: [0, 0, 0, 0], mirror: 0.43, water: [0.035, 0.19, 0.29], tint: [1, 1, 1], range: [0.66, 0.62, 0.8], glaze: [0.42, 0.46, 0.8],
   },
   { // 1 the striped hills: peach under a clear blue
     high: [0.56, 0.73, 0.9], low: [0.97, 0.82, 0.72], a: [0.96, 0.72, 0.64], b: [0.74, 0.8, 0.92], haze: [0.9, 0.81, 0.77], hazeSun: [1.0, 0.86, 0.7],

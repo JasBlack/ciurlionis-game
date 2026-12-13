@@ -87,6 +87,8 @@ export function createStory(ctx) {
   const dandelion = { blow: 0, going: false };
   const finale = { on: false, t: 0, base: 0, swum: 0, told: false };
   const morph = { on: false, t: 0, at: V(58, 0, -350) }; // at the pond: the child becomes the salamander
+  let guide = 0, echoAge = 1;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let audio = null, bells = null;
 
   function music() {
@@ -124,6 +126,9 @@ export function createStory(ctx) {
 
   function enter(n) {
     level = n;
+    guide = 0; goalNow = null; echoAge = 1;
+    T.echo.show(0); T.motes.show(0);
+    if (started) hud.chapter(n);
     const L = LEVELS[n];
     ctx.scripted = null; ctx.zone = null; ctx.flood = false;
     ctx.hold.want = 0; ctx.reach.want = 0;
@@ -208,6 +213,13 @@ export function createStory(ctx) {
       if (!shown) continue;
       const flat = Math.hypot(from.x - pl.pos.x, from.z - pl.pos.z), dy = Math.abs(from.y + (flying ? 1 : 1.1) - pl.pos.y);
       if (pl.seen > 0.3 && flat < (flying ? 8 : 1.9) && dy < (flying ? 8 : 4)) {
+        guide = 0;
+        if (!reduced.matches) {
+          echoAge = 0;
+          T.echo.uniforms.uOrigin.value.copy(pl.pos);
+          T.echo.uniforms.uSizeK.value = flying ? 3 : 1;
+          T.echo.show(1);
+        }
         pl.got = true; pl.t = 0; got++; idle = 0;
         // (on a course, any before it that were flown past are gone)
         if (L.course) { for (let j = ahead; j < i; j++) if (!pearls[j].got) { pearls[j].missed = true; pearls[j].t = 0; } ahead = i + 1; }
@@ -289,6 +301,22 @@ export function createStory(ctx) {
     get frozen() { return frozen || phase === 'transit'; },
     /** True while the title is up and a click is waited for. */
     get waiting() { return !started; },
+    chapters: LEVELS.map(({title, sub}) => ({title, name: sub.split(' — ')[0]})),
+    get guiding() { return guide > 0 && phase === 'play' && !frozen; },
+    call() {
+      if (started && !this.frozen && goalNow) guide = 9;
+    },
+    visit(n) {
+      ctx.eye = null;
+      after = null; hud.wash = washGoal = 0;
+      started = true; frozen = false; phase = 'play';
+      enter(n);
+      music();
+    },
+    pauseMusic(paused) {
+      if (paused) audio?.pause();
+      else audio?.play().catch(() => {});
+    },
     get level() { return level; },
     /** Where the next thing to find is (a pearl, the ring, the summit), or null: for the cursor's colour. */
     get goal() { return goalNow; },
@@ -300,25 +328,38 @@ export function createStory(ctx) {
       const i = LEVELS.findIndex((l, k) => l.id === at || String(k + 1) === at);
       if (i >= 0) { started = true; enter(i); phase = 'play'; return; }
       enter(0);
+      T.pearls.forEach(p => p.show(0));
       phase = 'play';
       // the first look: him in the sea with Rex behind him, as the film opens
       frozen = true;
       // (Rex in the middle of the picture with his halo whole, the horizon a little above the middle, and the title
       // written on the sea below him)
       ctx.eye = { position: V(P.rex.x - 3.5, 2.1, P.rex.z - 44), target: V(P.rex.x, 2.5, P.rex.z), blend: 1 };
-      const go = () => {
-        if (started) return;
+      const unbind = () => {
+        removeEventListener('pointerdown', go);
+        removeEventListener('keydown', go);
+      };
+      const go = (event) => {
+        if (event.target?.closest?.('button,dialog') || event.code === 'Tab' || event.code === 'Escape') return;
+        if (started) return unbind();
         started = true; frozen = false;
-        hud.begin();
+        hud.begin(); hud.chapter(0);
+        pearls.forEach((pl,i) => { if (pl.live) T.pearls[i].show(pl.seen); });
         hud.caption(LEVELS[0].title, LEVELS[0].sub, 11);
         hud.pearls(got, total);
         music();
-        removeEventListener('pointerdown', go); removeEventListener('keydown', go);
+        unbind();
       };
       addEventListener('pointerdown', go); addEventListener('keydown', go);
     },
     update(dt, root, inp) {
       clock += dt;
+      guide = Math.max(0, guide - dt);
+      if (echoAge < 1) {
+        echoAge = Math.min(1, echoAge + dt / 1.85);
+        T.echo.uniforms.uAge.value = echoAge;
+        if (echoAge === 1) T.echo.show(0);
+      }
       // the card
       const w = hud.wash;
       hud.wash = w < washGoal ? Math.min(washGoal, w + washRate * dt) : Math.max(washGoal, w - washRate * dt);
@@ -460,11 +501,11 @@ export function createStory(ctx) {
       const playing = phase === 'play' && started && !frozen;
       const from = level === 4 ? fl.pos : root;
       // the pearls, and the sparks that show where the next lies when he has been long without one
-      const near = gather(dt, from, level === 4);
+      const near = started ? gather(dt, from, level === 4) : null;
       if (done() && portal && open < 1) { open = Math.min(1, open + dt / 1.8); T.portal.show(open); }
       if (playing && !finale.on) idle += dt;
       const goal = goalNow = L.course && ahead < total ? pearls[ahead].pos : near ? near.pos : portal ? portal.centre : level === 5 && !angel.given ? tmp.set(S.x + STAIR.dx * 6, S.y + 2, S.z + STAIR.dz * 6) : null;
-      hint = damp(hint, playing && goal && idle > (level === 4 ? 14 : HINT_AFTER) ? 1 : 0, 1.2, dt);
+      hint = damp(hint, playing && goal && (guide > 0 || idle > (level === 4 ? 14 : HINT_AFTER)) ? 1 : 0, 1.2, dt);
       T.motes.show(hint > 0.02 ? hint : 0);
       if (hint > 0.02 && goal) {
         const u = T.motes.uniforms, far = level === 4;

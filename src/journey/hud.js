@@ -1,3 +1,4 @@
+import { remember } from './gallery.js';
 // What is written over the picture: the title with its loading bar (it is the first thing seen, before anything is
 // painted), the name of each painting as he comes into it, and the pearls he has found there.
 export function createHud() {
@@ -5,6 +6,10 @@ export function createHud() {
   const cap = $('caption'), pearls = $('pearls'), title = $('title'), bar = $('bar'), begin = $('begin'), backdrop = $('backdrop'), hint = $('hint');
   let timer = 0, lastGot = 0;
   return {
+    chapter(n) {
+      remember(n);
+      $('resume').hidden = true;
+    },
     wash: 0, // how far the card has come back through the paint (read by the frame)
     /** Loading: how far along (0..1) and what is being done. */
     progress(value, label) {

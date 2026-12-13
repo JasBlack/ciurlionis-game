@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { COMMON } from '../oilpaint/common.js';
 import { groundRings } from '../oilpaint/ground.js';
+import { PLACES } from './way.js';
 import { JOURNEY } from './paint.js';
 
 export const WATER = /* glsl */ `
@@ -42,6 +43,23 @@ void makeDab(inout Dab d) {
   if (q.w > 0.9) c = mix(c, uSkyA, 0.6);
   else if (q.w < 0.09) c = mix(c, uSkyLow, 0.6);
   else if (q.w < 0.2) c = mix(c, uWaterDeep * 0.8, 0.5);
+  // The pedestal breaks into ribbons across the sea. Project each dab onto
+  // the camera-to-statue line so the reflection follows the viewer.
+  vec2 axis = vec2(${PLACES.rex.x}.0, ${PLACES.rex.z}.0) - cameraPosition.xz;
+  vec2 delta = P.xz - cameraPosition.xz;
+  float t = dot(delta, axis) / max(dot(axis, axis), 0.001);
+  if (t > 0.0 && t < 1.0 && length(axis) < 150.0) {
+    float offset = length(delta - axis*t) + 0.65 * sin(swell) + q.z;
+    float glint = (1.0 - smoothstep(0.1, 1.2 + 2.0*t, offset)) * smoothstep(0.09, 0.65, t);
+    c = mix(c, vec3(1.0, 0.78, 0.34), glint * (0.32 + q.w * 0.65));
+  }
+  float dist = distance(P.xz, uFocus.xz);
+  if (dist < 5.0 && abs(uFocus.y - uSea) < 1.4) {
+    float wave = fract(dist * 0.72 - uTime * 0.63 + q.z * 0.12);
+    float foam = smoothstep(0.64, 0.97, wave) * (1.0 - smoothstep(0.45, 4.9, dist));
+    c = mix(c, vec3(0.89, 0.95, 0.79), foam * 0.75);
+    P.y += 0.09 * foam;
+  }
   c *= 0.82 + 0.36 * q.x;
   d.dir = along;
   d.pos = P;
